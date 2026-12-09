@@ -1,4 +1,4 @@
-# elinaisaeva.github.io
+# elina-isaeva.github.io
 
 Personal website of **Elina Isaeva**, an Applied Mathematics student (Discrete Mathematics concentration) at San José State University.
 
