@@ -1,4 +1,4 @@
-# toktokuevaelina-source.github.io
+# elinaisaeva.github.io
 
 Personal website of **Elina Isaeva**, an Applied Mathematics student (Discrete Mathematics concentration) at San José State University.
 
