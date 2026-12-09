@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chromatic: a graph coloring puzzle</title>
+<meta name="description" content="Color every vertex so that no edge joins two vertices of the same color, using the fewest colors possible.">
+<style>
+  :root{
+    --bg:#0f1220; --panel:#171b2e; --panel2:#1f2440; --ink:#e8eaf6; --muted:#9aa0bf;
+    --line:#4a5280; --bad:#ff4d6d; --accent:#7dd3fc; --good:#3bceac;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.45}
+  .wrap{max-width:1040px;margin:0 auto;padding:18px}
+  header{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px 16px}
+  h1{margin:0;font-size:1.7rem;letter-spacing:.01em}
+  h1 .c{background:linear-gradient(90deg,#f25f5c,#ffd23f,#3bceac,#3aa0ff,#b388ff);
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{color:var(--muted);margin:0}
+  .levels{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
+  .levels button{background:var(--panel);color:var(--ink);border:1px solid #2b3154;border-radius:999px;
+    padding:6px 12px;font:inherit;font-size:.88rem;cursor:pointer}
+  .levels button:hover{border-color:var(--accent)}
+  .levels button.active{background:var(--accent);color:#0b1020;border-color:var(--accent);font-weight:600}
+  .levels button.solved::after{content:" ✓";color:var(--good)}
+  .levels button.active.solved::after{color:#0b1020}
+  .main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+  @media (max-width:780px){.main{grid-template-columns:1fr}}
+  .board{position:relative;background:var(--panel);border-radius:16px;aspect-ratio:1/1;overflow:hidden}
+  svg{width:100%;height:100%;display:block;touch-action:manipulation;user-select:none}
+  .edge{stroke:var(--line);stroke-width:3;stroke-linecap:round;transition:stroke .15s}
+  .edge.bad{stroke:var(--bad);stroke-width:5;animation:pulse 1s infinite}
+  @keyframes pulse{50%{opacity:.45}}
+  .node{cursor:pointer}
+  .node circle{stroke:#0f1220;stroke-width:3;transition:fill .15s}
+  .node.empty circle{fill:#2a3050;stroke:#6b74a8;stroke-dasharray:4 3}
+  .node:hover circle{stroke:#fff}
+  .node.flash circle{stroke:#fff;stroke-width:5}
+  .panel{background:var(--panel);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:14px}
+  .panel h2{margin:0;font-size:1.1rem}
+  .goal{color:var(--muted);font-size:.92rem;margin:4px 0 0}
+  .label{font-size:.75rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:6px}
+  .palette{display:flex;gap:8px;flex-wrap:wrap}
+  .swatch{width:40px;height:40px;border-radius:50%;border:3px solid transparent;cursor:pointer;position:relative;
+    font:600 .8rem system-ui;color:#0b1020}
+  .swatch.sel{border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.15)}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .stat{background:var(--panel2);border-radius:10px;padding:8px;text-align:center}
+  .stat b{display:block;font-size:1.15rem}
+  .stat span{font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  .stat.bad b{color:var(--bad)}
+  .btns{display:flex;gap:8px;flex-wrap:wrap}
+  .btn{flex:1;background:var(--panel2);color:var(--ink);border:1px solid #2f3660;border-radius:10px;
+    padding:9px 10px;font:inherit;font-size:.9rem;cursor:pointer;white-space:nowrap}
+  .btn:hover{border-color:var(--accent)}
+  .btn.primary{background:var(--accent);color:#0b1020;border-color:var(--accent);font-weight:600}
+  .msg{font-size:.9rem;min-height:1.3em;color:var(--muted)}
+  .free{display:none;flex-direction:column;gap:8px}
+  .free.show{display:flex}
+  .free label{font-size:.88rem;display:flex;justify-content:space-between;gap:8px;align-items:center}
+  .free input[type=range]{width:140px}
+  .win{background:rgba(59,206,172,.08);border:1px solid var(--good);
+    border-radius:14px;padding:14px 16px;display:none}
+  .win.show{display:block;animation:rise .35s ease-out}
+  @keyframes rise{from{transform:translateY(12px);opacity:0}}
+  .win h3{margin:0 0 4px;color:var(--good)}
+  .win p{margin:6px 0 0;font-size:.9rem}
+  .help{color:var(--muted);font-size:.85rem;margin:16px 0 0}
+  kbd{background:var(--panel2);border:1px solid #2f3660;border-radius:4px;padding:0 5px;font-size:.8rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span class="c">Chromatic</span>: a graph coloring puzzle</h1>
+    <p class="sub">Color every vertex so no edge joins two vertices of the same color.</p>
+  </header>
+
+  <nav class="levels" id="levels" aria-label="Levels"></nav>
+
+  <div class="main">
+    <div class="board">
+      <svg id="svg" viewBox="0 0 600 600" role="img" aria-label="Graph board"></svg>
+    </div>
+
+    <aside class="panel">
+      <div>
+        <h2 id="title"></h2>
+        <p class="goal" id="goal"></p>
+      </div>
+      <div>
+        <div class="label">Colors (k = <span id="kval"></span>)</div>
+        <div class="palette" id="palette"></div>
+      </div>
+      <div class="stats">
+        <div class="stat"><b id="sColored">0/0</b><span>Colored</span></div>
+        <div class="stat" id="conflictBox"><b id="sConflicts">0</b><span>Conflicts</span></div>
+        <div class="stat"><b id="sMoves">0</b><span>Moves</span></div>
+      </div>
+      <div class="free" id="free">
+        <label>Vertices <span><input type="range" id="nRange" min="6" max="14" value="9"> <b id="nVal">9</b></span></label>
+        <label>Density <span><input type="range" id="dRange" min="1" max="5" value="3"> <b id="dVal">3</b></span></label>
+        <button class="btn" id="newGraph">New random graph</button>
+      </div>
+      <div class="btns">
+        <button class="btn" id="hintBtn">Hint</button>
+        <button class="btn" id="resetBtn">Reset</button>
+        <button class="btn primary" id="nextBtn">Next →</button>
+      </div>
+      <div class="msg" id="msg" aria-live="polite"></div>
+    <div class="win" id="win" role="status">
+        <h3 id="winTitle">Solved!</h3>
+        <div id="winStats"></div>
+        <p id="winFact"></p>
+      </div>
+    </aside>
+  </div>
+
+  <p class="help">Pick a color, then click a vertex to paint it. Click the vertex again (or right-click) to erase it.
+    Keys <kbd>1</kbd>–<kbd>6</kbd> pick colors, <kbd>H</kbd> gives a hint, <kbd>R</kbd> resets.
+    Every level gives you exactly χ(G) colors, the <em>chromatic number</em>: the fewest colors that can work.</p>
+</div>
+
+<script>
+"use strict";
+const PALETTE = ["#f25f5c","#3aa0ff","#ffd23f","#3bceac","#b388ff","#ff9f1c"];
+
+/* ---------- graph helpers ---------- */
+function ring(n, r, offset = 0, cx = 0.5, cy = 0.5) {
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const a = -Math.PI / 2 + offset + (2 * Math.PI * i) / n;
+    pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
+  }
+  return pts;
+}
+function cycleEdges(n, start = 0) {
+  const e = [];
+  for (let i = 0; i < n; i++) e.push([start + i, start + ((i + 1) % n)]);
+  return e;
+}
+function adjacency(n, edges) {
+  const adj = Array.from({ length: n }, () => []);
+  for (const [a, b] of edges) { adj[a].push(b); adj[b].push(a); }
+  return adj;
+}
+
+/* Backtracking search: extend `fixed` (-1 = uncolored) to a proper k-coloring, or return null. */
+function solve(n, adj, k, fixed) {
+  const col = fixed.slice();
+  for (let v = 0; v < n; v++)
+    if (col[v] >= 0) for (const u of adj[v]) if (col[u] === col[v]) return null;
+  const order = [...Array(n).keys()].filter(v => col[v] < 0)
+    .sort((a, b) => adj[b].length - adj[a].length);
+  const ok = (v, c) => adj[v].every(u => col[u] !== c);
+  function bt(i) {
+    if (i === order.length) return true;
+    const v = order[i];
+    for (let c = 0; c < k; c++) {
+      if (ok(v, c)) { col[v] = c; if (bt(i + 1)) return true; col[v] = -1; }
+    }
+    return false;
+  }
+  return bt(0) ? col : null;
+}
+function chromaticNumber(n, adj) {
+  for (let k = 1; k <= n; k++) if (solve(n, adj, k, Array(n).fill(-1))) return k;
+  return n;
+}
+
+/* ---------- levels ---------- */
+const LEVELS = [
+  {
+    short: "1 · Tree", title: "Warm-up: a tree",
+    goal: "Two colors. Trees are friendly.",
+    fact: "Every tree is 2-colorable: pick a root and color each vertex by whether its distance from the root is even or odd. In general, a graph is 2-colorable (bipartite) exactly when it has no odd cycle.",
+    build() {
+      const nodes = [[.5,.12],[.27,.36],[.73,.36],[.13,.62],[.4,.62],[.6,.62],[.87,.62],[.4,.88],[.87,.88]];
+      const edges = [[0,1],[0,2],[1,3],[1,4],[2,5],[2,6],[4,7],[6,8]];
+      return { nodes, edges };
+    }
+  },
+  {
+    short: "2 · Even cycle", title: "The hexagon C₆",
+    goal: "Two colors around an even cycle.",
+    fact: "An even cycle alternates two colors and closes up perfectly, because you return to the start after an even number of steps.",
+    build() { return { nodes: ring(6, .36), edges: cycleEdges(6) }; }
+  },
+  {
+    short: "3 · Odd cycle", title: "The pentagon C₅",
+    goal: "Two colors won't work here. Why?",
+    fact: "Alternating two colors around an odd cycle leaves the last vertex next to a vertex of its own color, so χ(C₅) = 3. Odd cycles are the only obstruction to 2-coloring.",
+    build() { return { nodes: ring(5, .36), edges: cycleEdges(5) }; }
+  },
+  {
+    short: "4 · Cube", title: "The cube graph Q₃",
+    goal: "Eight corners of a cube, two colors.",
+    fact: "Label the cube's corners with 3-bit strings (000 to 111). Each edge flips one bit, so coloring by the parity of the number of 1s works. Every hypercube Qₙ is bipartite.",
+    build() {
+      const outer = [[.14,.14],[.86,.14],[.86,.86],[.14,.86]];
+      const inner = [[.34,.34],[.66,.34],[.66,.66],[.34,.66]];
+      const edges = [...cycleEdges(4), ...cycleEdges(4, 4), [0,4],[1,5],[2,6],[3,7]];
+      return { nodes: [...outer, ...inner], edges };
+    }
+  },
+  {
+    short: "5 · K₄", title: "The complete graph K₄",
+    goal: "Everyone is adjacent to everyone.",
+    fact: "In the complete graph Kₙ every pair of vertices is adjacent, so all n colors must differ. A clique of size ω inside any graph forces χ ≥ ω.",
+    build() {
+      const nodes = [...ring(3, .38, 0, .5, .55), [.5, .55]];
+      return { nodes, edges: [[0,1],[1,2],[2,0],[0,3],[1,3],[2,3]] };
+    }
+  },
+  {
+    short: "6 · Wheel", title: "The wheel W₅",
+    goal: "An odd rim plus a hub.",
+    fact: "The rim is a 5-cycle, which already needs 3 colors. The hub touches every rim vertex, so it needs a 4th. With an even rim, 3 colors would be enough.",
+    build() {
+      const nodes = [...ring(5, .38), [.5, .5]];
+      const edges = [...cycleEdges(5), [0,5],[1,5],[2,5],[3,5],[4,5]];
+      return { nodes, edges };
+    }
+  },
+  {
+    short: "7 · Petersen", title: "The Petersen graph",
+    goal: "A famous counterexample, with 3 colors.",
+    fact: "The Petersen graph contains 5-cycles, so χ ≥ 3. Brooks' theorem says a connected graph with maximum degree Δ needs at most Δ colors unless it is complete or an odd cycle. Here Δ = 3, so χ = 3.",
+    build() {
+      const nodes = [...ring(5, .4), ...ring(5, .2)];
+      const edges = [...cycleEdges(5)];
+      for (let i = 0; i < 5; i++) { edges.push([i, i + 5]); edges.push([5 + i, 5 + ((i + 2) % 5)]); }
+      return { nodes, edges };
+    }
+  },
+  {
+    short: "8 · Grötzsch", title: "The Grötzsch graph (boss)",
+    goal: "No triangles anywhere, yet 3 colors aren't enough.",
+    fact: "This graph has no triangles but still needs 4 colors, so big cliques aren't the only thing that forces many colors. Mycielski's construction (applied here to C₅) builds triangle-free graphs with arbitrarily large chromatic number. With 11 vertices, it is the smallest triangle-free 4-chromatic graph.",
+    build() {
+      const u = ring(5, .42), w = ring(5, .24);
+      const edges = [...cycleEdges(5)];
+      for (let i = 0; i < 5; i++) {
+        edges.push([5 + i, (i + 4) % 5]); edges.push([5 + i, (i + 1) % 5]);
+        edges.push([10, 5 + i]);
+      }
+      return { nodes: [...u, ...w, [.5, .5]], edges };
+    }
+  },
+  { short: "∞ · Free play", title: "Free play", free: true,
+    goal: "A random graph. Its chromatic number was computed by backtracking search.",
+    fact: "Finding the chromatic number is NP-hard in general. This game finds it by brute-force backtracking, which is fast for small graphs but blows up exponentially as they grow." }
+];
+
+/* Random geometric graph: points in the square, joined when close. Few crossings, always connected. */
+function randomGraph(n, density) {
+  const pts = [];
+  let tries = 0;
+  while (pts.length < n && tries < 5000) {
+    tries++;
+    const p = [.1 + .8 * Math.random(), .1 + .8 * Math.random()];
+    if (pts.every(q => Math.hypot(p[0] - q[0], p[1] - q[1]) > .16)) pts.push(p);
+  }
+  n = pts.length;
+  const thr = .2 + .045 * density;
+  const edges = [];
+  const d = (a, b) => Math.hypot(pts[a][0] - pts[b][0], pts[a][1] - pts[b][1]);
+  for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) if (d(a, b) < thr) edges.push([a, b]);
+  // connect components to their nearest neighbour component
+  const parent = [...Array(n).keys()];
+  const find = x => parent[x] === x ? x : (parent[x] = find(parent[x]));
+  edges.forEach(([a, b]) => parent[find(a)] = find(b));
+  for (;;) {
+    const roots = new Set(pts.map((_, i) => find(i)));
+    if (roots.size <= 1) break;
+    let best = null;
+    for (let a = 0; a < n; a++) for (let b = 0; b < n; b++)
+      if (find(a) !== find(b) && (!best || d(a, b) < best[2])) best = [a, b, d(a, b)];
+    edges.push([best[0], best[1]]); parent[find(best[0])] = find(best[1]);
+  }
+  return { nodes: pts, edges };
+}
+
+/* ---------- state ---------- */
+let solved = new Set();
+try { solved = new Set(JSON.parse(localStorage.getItem("chromatic-solved") || "[]")); } catch (e) {}
+const saveSolved = () => { try { localStorage.setItem("chromatic-solved", JSON.stringify([...solved])); } catch (e) {} };
+
+const S = { level: 0, nodes: [], edges: [], adj: [], k: 2, colors: [], sel: 0, moves: 0, hints: 0, start: 0, done: false };
+const $ = id => document.getElementById(id);
+const svg = $("svg");
+
+function loadLevel(i, regenerate = true) {
+  S.level = i;
+  const L = LEVELS[i];
+  let g;
+  if (L.free) {
+    if (regenerate || !S.freeGraph) S.freeGraph = randomGraph(+$("nRange").value, +$("dRange").value);
+    g = S.freeGraph;
+  } else g = L.build();
+  S.nodes = g.nodes; S.edges = g.edges;
+  S.adj = adjacency(S.nodes.length, S.edges);
+  S.k = chromaticNumber(S.nodes.length, S.adj);
+  S.colors = Array(S.nodes.length).fill(-1);
+  S.sel = 0; S.moves = 0; S.hints = 0; S.start = 0; S.done = false;
+  $("title").textContent = L.title;
+  $("goal").textContent = L.free ? `${L.goal} χ(G) = ${S.k}.` : L.goal;
+  $("kval").textContent = S.k;
+  $("free").classList.toggle("show", !!L.free);
+  $("win").classList.remove("show");
+  $("nextBtn").textContent = L.free ? "New graph →" : (i === LEVELS.length - 2 ? "Free play →" : "Next →");
+  setMsg("");
+  renderLevels(); renderPalette(); render();
+}
+
+function conflicts() {
+  return S.edges.filter(([a, b]) => S.colors[a] >= 0 && S.colors[a] === S.colors[b]);
+}
+
+/* ---------- rendering ---------- */
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  parent && parent.appendChild(e);
+  return e;
+}
+function render() {
+  svg.innerHTML = "";
+  const P = ([x, y]) => [x * 600, y * 600];
+  const bad = new Set(conflicts().map(([a, b]) => a + "-" + b));
+  const R = S.nodes.length > 11 ? 19 : 23;
+  for (const [a, b] of S.edges) {
+    const [x1, y1] = P(S.nodes[a]), [x2, y2] = P(S.nodes[b]);
+    el("line", { x1, y1, x2, y2, class: "edge" + (bad.has(a + "-" + b) ? " bad" : "") }, svg);
+  }
+  S.nodes.forEach((p, v) => {
+    const [cx, cy] = P(p);
+    const g = el("g", { class: "node" + (S.colors[v] < 0 ? " empty" : ""), "data-v": v, tabindex: 0,
+      role: "button", "aria-label": `vertex ${v + 1}` }, svg);
+    el("circle", { cx, cy, r: R, fill: S.colors[v] < 0 ? "#2a3050" : PALETTE[S.colors[v]] }, g);
+  });
+  const c = conflicts().length, colored = S.colors.filter(x => x >= 0).length;
+  $("sColored").textContent = `${colored}/${S.nodes.length}`;
+  $("sConflicts").textContent = c;
+  $("conflictBox").classList.toggle("bad", c > 0);
+  $("sMoves").textContent = S.moves;
+}
+function renderPalette() {
+  const pal = $("palette"); pal.innerHTML = "";
+  for (let c = 0; c < S.k; c++) {
+    const b = document.createElement("button");
+    b.className = "swatch" + (c === S.sel ? " sel" : "");
+    b.style.background = PALETTE[c];
+    b.textContent = c + 1;
+    b.setAttribute("aria-label", `color ${c + 1}`);
+    b.onclick = () => { S.sel = c; renderPalette(); };
+    pal.appendChild(b);
+  }
+}
+function renderLevels() {
+  const nav = $("levels"); nav.innerHTML = "";
+  LEVELS.forEach((L, i) => {
+    const b = document.createElement("button");
+    b.textContent = L.short;
+    b.className = (i === S.level ? "active " : "") + (solved.has(i) && !L.free ? "solved" : "");
+    b.onclick = () => loadLevel(i);
+    nav.appendChild(b);
+  });
+}
+function setMsg(t) { $("msg").textContent = t; }
+
+/* ---------- interaction ---------- */
+function paint(v, c) {
+  if (S.done) return;
+  if (!S.start) S.start = Date.now();
+  S.colors[v] = c; S.moves++;
+  render(); checkWin();
+}
+svg.addEventListener("click", e => {
+  const g = e.target.closest(".node"); if (!g) return;
+  const v = +g.dataset.v;
+  paint(v, S.colors[v] === S.sel ? -1 : S.sel);
+  setMsg("");
+});
+svg.addEventListener("contextmenu", e => {
+  const g = e.target.closest(".node"); if (!g) return;
+  e.preventDefault(); paint(+g.dataset.v, -1);
+});
+svg.addEventListener("keydown", e => {
+  const g = e.target.closest(".node");
+  if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); g.dispatchEvent(new MouseEvent("click", { bubbles: true })); }
+});
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= S.k) { S.sel = n - 1; renderPalette(); }
+  else if (e.key === "h" || e.key === "H") hint();
+  else if (e.key === "r" || e.key === "R") loadLevel(S.level, false);
+});
+
+function hint() {
+  if (S.done) return;
+  if (conflicts().length) { setMsg("Fix the red edges first: two neighbours share a color."); return; }
+  const sol = solve(S.nodes.length, S.adj, S.k, S.colors);
+  if (!sol) {
+    setMsg(`Your coloring so far can't be finished with ${S.k} colors. Erase a few vertices and rethink.`);
+    return;
+  }
+  const empty = [...S.colors.keys()].filter(v => S.colors[v] < 0)
+    .sort((a, b) => S.adj[b].length - S.adj[a].length);
+  if (!empty.length) return;
+  const v = empty[0];
+  S.hints++;
+  paint(v, sol[v]);
+  const g = svg.querySelector(`[data-v="${v}"]`);
+  g && g.classList.add("flash");
+  setMsg(`Hint: the highlighted vertex can be color ${sol[v] + 1}.`);
+}
+
+function checkWin() {
+  if (S.colors.some(c => c < 0) || conflicts().length) return;
+  S.done = true;
+  const L = LEVELS[S.level];
+  if (!L.free) { solved.add(S.level); saveSolved(); renderLevels(); }
+  const secs = Math.max(1, Math.round((Date.now() - S.start) / 1000));
+  $("winTitle").textContent = `Solved with χ = ${S.k} colors!`;
+  $("winStats").textContent = `${S.moves} moves · ${secs}s` + (S.hints ? ` · ${S.hints} hint${S.hints > 1 ? "s" : ""}` : "");
+  $("winFact").textContent = L.fact;
+  $("win").classList.add("show");
+  setMsg("");
+}
+
+$("resetBtn").onclick = () => loadLevel(S.level, false);
+$("hintBtn").onclick = hint;
+$("nextBtn").onclick = () => loadLevel(LEVELS[S.level].free ? S.level : S.level + 1);
+$("newGraph").onclick = () => loadLevel(LEVELS.length - 1);
+$("nRange").oninput = e => $("nVal").textContent = e.target.value;
+$("dRange").oninput = e => $("dVal").textContent = e.target.value;
+
+loadLevel(0);
+</script>
+</body>
+</html>
